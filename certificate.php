@@ -13,149 +13,124 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
 /**
+ * Public page of a shared certificate. No login: the random certificate code is what grants access.
+ *
  * @package     local_certimagegen
- * @copyright   2025 Rudraksh Batra <batra.rudraksh@gmail.com>
+ * @copyright   2026 Rudraksh Batra <batra.rudraksh@gmail.com>
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-// defined('MOODLE_INTERNAL') || die();
 
-require_once("../../config.php");
-global $DB, $CFG, $USER, $PAGE, $OUTPUT;
-require_once($CFG->libdir.'/filelib.php');
-require_once($CFG->dirroot . '/mod/customcert/lib.php');
+use local_certimagegen\local\certificate_image;
+use local_certimagegen\local\course_info;
 
-$code = required_param('code', PARAM_TEXT);
-$currenturl = $PAGE->url->out(false);
-$theme = $PAGE->theme;
+// phpcs:ignore moodle.Files.RequireLogin.Missing -- Share links have to work without an account.
+require_once('../../config.php');
 
-// Get logo URL
-$logo = $theme->setting_file_url('logo', 'logo') ?: $theme->setting_file_url('logo_white', 'logo_white');
-$logourl = $logo ?: '';
+$code = required_param('code', PARAM_ALPHANUMEXT);
 
-// Validate certificate 
-if (!$DB->record_exists('customcert_issues', ['code' => $code])) {
-    throw new moodle_exception('Certificate not issued for you');
+$PAGE->set_context(context_system::instance());
+$PAGE->set_url(new moodle_url('/local/certimagegen/certificate.php', ['code' => $code]));
+$PAGE->set_pagelayout('standard');
+
+$issue = $code === '' ? false : $DB->get_record('customcert_issues', ['code' => $code]);
+$customcert = $issue ? $DB->get_record('customcert', ['id' => $issue->customcertid]) : false;
+$course = $customcert ? $DB->get_record('course', ['id' => $customcert->course]) : false;
+$user = $issue ? $DB->get_record('user', ['id' => $issue->userid, 'deleted' => 0]) : false;
+$cm = $customcert ? get_coursemodule_from_instance('customcert', $customcert->id, $customcert->course) : false;
+if (!$course || !$user || !$cm) {
+    throw new moodle_exception('certimage_not_found', 'local_certimagegen');
 }
 
-// Fetch certificate, user, course data
-$issues_cert = $DB->get_record('customcert_issues', ['code' => $code], '*', MUST_EXIST);
-$certi = $DB->get_record('customcert', ['id' => $issues_cert->customcertid], '*', MUST_EXIST);
-$userid = $issues_cert->userid;
-$objectid = $issues_cert->code;
-$courseid = $certi->course;
-$user = $DB->get_record('user', ['id' => $userid]);
-$activity = $DB->get_record('customcert', ['course' => $courseid]);
-$course = $DB->get_record('course', ['id' => $courseid]);
+$coursecontext = context_course::instance($course->id);
+$certname = format_string($customcert->name, true, ['context' => $coursecontext]);
+$coursename = format_string($course->fullname, true, ['context' => $coursecontext]);
+$PAGE->set_title(get_string('shared_certificate', 'local_certimagegen'));
 
-// Functions
-function local_certimagegen_coursecolor($courseid) {
-    $basecolors = ['#81ecec', '#74b9ff', '#a29bfe', '#dfe6e9', '#00b894', '#0984e3', '#b2bec3', '#fdcb6e', '#fd79a8', '#6c5ce7'];
-    return $basecolors[$courseid % 10];
+$imageready = certificate_image::get_file($issue->code) !== null;
+if (!$imageready) {
+    certificate_image::queue($issue->id);
 }
 
-function local_certimagegen_getcourse_image($courseid) {
-    global $DB, $CFG;
-    require_once($CFG->dirroot. '/course/classes/list_element.php');
-    $course = $DB->get_record('course', ['id' => $courseid]);
-    $course = new core_course_list_element($course);
-    foreach ($course->get_course_overviewfiles() as $file) {
-        $isimage = $file->is_valid_image();
-        return file_encode_url("$CFG->wwwroot/pluginfile.php", '/'. $file->get_contextid(). '/'. $file->get_component(). '/'. $file->get_filearea(). $file->get_filepath(). $file->get_filename(), !$isimage);
-    }
-    $color = local_certimagegen_coursecolor($courseid);
-    $pattern = new \core_geopattern();
-    $pattern->setColor($color);
-    $pattern->patternbyid($courseid);
-    return $pattern->datauri();
-}
-
-// Certificate image URL
-$context = context_system::instance(); 
-$component = 'local_certimagegen';   
-$filearea  = 'content';  
-$itemid    = 0;         
-$filename  = 'certimage_'.$objectid.'.jpg';  
-$cert_image_url = moodle_url::make_pluginfile_url($context->id, $component, $filearea, $itemid, '/', $filename);
-
-// Config-based texts
-$colorcode = get_config('local_certimagegen', 'defaultcertcolorborder');
-$sharemessage = get_config('local_certimagegen', 'shareurlmessage');
-$customtext = get_config('local_certimagegen', 'customtextheadcontent');
-$customcardtext = get_config('local_certimagegen', 'customtextbodycontent');
-
-// Replace placeholders
-$customtextcontent = strtr($customtext, [
-    '{username}' => $user->firstname.' '.$user->lastname,
-    '{activityname}' => $activity->name,
-    '{coursename}' => $course->fullname,
-]);
-$customcardtextcontent = strtr($customcardtext, [
-    '{username}' => $user->firstname.' '.$user->lastname,
-    '{activityname}' => $activity->name,
-    '{coursename}' => $course->fullname,
-]);
-
-$customtextlines = array_filter(array_map('trim', preg_split("/\r\n|\n|\r/", $customtextcontent)));
-
-$customtextlines2 = [];
-foreach ($customtextlines as $index => $line) {
-  if ($index === 0) {
-    continue;
-  }
-  $customtextlines2[] = $line;
-} 
-
-$customcardtextlines = array_filter(array_map('trim', preg_split("/\r\n|\n|\r/", $customcardtextcontent)));
-$customcardtextlines2 = [];
-foreach ($customcardtextlines as $index => $line) {
-    if ($index === 0) {
-      continue;
-    }
-    $customcardtextlines2[] = str_replace(['<p>', '</p>'], '', $line);
-  }
-
-
-// Find course module id
-$cmid = '';
-$modinfo = get_fast_modinfo($courseid);
-foreach ($modinfo->get_cms() as $cm) {
-    if($cm->modname === 'customcert'){
-        $coursemodule = $DB->get_record('course_modules', ['course' => $courseid, 'module' => $cm->module, 'instance' => $activity->id]);
-        $cmid = $coursemodule->id;
-    }
-}
-
-// Section name
-$selectcourse = get_config('local_certimagegen', 'allowSectionCertificates');
-$coursearr = $selectcourse ? explode(",", $selectcourse) : [];
-// $section = $DB->get_record_sql("SELECT * FROM mdl_course_sections WHERE CONCAT(',', sequence, ',') LIKE '%,".$cmid.",%'");
-$sql = "SELECT * FROM {course_sections} WHERE CONCAT(',', sequence, ',') LIKE :pattern";
-$section = $DB->get_record_sql($sql, ['pattern' => '%,' . $cmid . ',%']);
-$sectioname = $section->name ?: $course->fullname;
-
-// Prepare template data
-$templatecontext = [
-    'download'              => get_string('download','local_certimagegen'),
-    'certificate_img'       => get_string('certificate_img','local_certimagegen'),
-    'sharemessage'          => $sharemessage,
-    'cert_image_url'        => $cert_image_url,
-    'currenturl'            => $currenturl,
-    'logourl'               => $logourl,
-    'customtextlineshead'   => $customtextlines,
-    'customtextlines'       => $customtextlines2,
-    'customcardtextlines'   => $customcardtextlines2,
-    'colorcode'             => $colorcode,
-    'course_image_url'      => local_certimagegen_getcourse_image($courseid),
-    'course_name'           => in_array($courseid, $coursearr) ? $sectioname : $course->fullname,
-    'course_summary'        => $course->summary,
-    // 'course_summary'     => $customcardtextlines[0],
-    'cmid'                  => $cmid,
+// Texts from the settings. The learner's name is escaped because the settings allow HTML.
+$placeholders = [
+    '{username}' => s($user->firstname . ' ' . $user->lastname),
+    '{activityname}' => $certname,
+    '{coursename}' => $coursename,
 ];
+$getlines = function (string $setting) use ($placeholders): array {
+    $text = strtr((string)get_config('local_certimagegen', $setting), $placeholders);
+    return array_values(array_filter(array_map('trim', preg_split('/\R/', $text)), 'strlen'));
+};
+$headlines = $getlines('customtextheadcontent');
+$heading = array_shift($headlines);
+// The first line of the card text is not shown: the course name takes its place.
+$cardlines = array_map(function ($line) {
+    return str_replace(['<p>', '</p>'], '', $line);
+}, array_slice($getlines('customtextbodycontent'), 1));
+
+// Tags that WhatsApp, LinkedIn and others read to build the link preview. They have to be inside the page head.
+$sharemessage = (string)get_config('local_certimagegen', 'shareurlmessage');
+$description = trim((string)get_config('local_certimagegen', 'sharedescription'));
+if ($description === '') {
+    $description = get_string('sharedescription_default', 'local_certimagegen', (object)[
+        'user' => $user->firstname . ' ' . $user->lastname,
+        'course' => html_entity_decode($coursename, ENT_QUOTES),
+    ]);
+}
+$metatags = [
+    'og:title' => $sharemessage !== '' ? $sharemessage : html_entity_decode($certname, ENT_QUOTES),
+    'og:description' => $description,
+    'og:url' => $PAGE->url->out(false),
+    'og:type' => 'website',
+];
+if ($imageready) {
+    $metatags['og:image'] = certificate_image::get_url($issue->code)->out(false);
+}
+$logo = $PAGE->theme->setting_file_url('logo', 'logo') ?: $PAGE->theme->setting_file_url('logo_white', 'logo_white');
+if ($logo) {
+    $metatags['og:logo'] = (string)$logo;
+}
+$CFG->additionalhtmlhead = $CFG->additionalhtmlhead ?? '';
+foreach ($metatags as $property => $content) {
+    $CFG->additionalhtmlhead .= "\n" . html_writer::empty_tag('meta', ['property' => $property, 'content' => $content]);
+}
+if ($imageready) {
+    $CFG->additionalhtmlhead .= "\n" . html_writer::empty_tag('meta', [
+        'name' => 'twitter:card',
+        'content' => 'summary_large_image',
+    ]);
+}
+
+// The owner downloads the PDF. The PDF link only works for them, so other visitors get the image.
+$downloadurl = '';
+if ((int)$USER->id === (int)$issue->userid) {
+    $downloadurl = (new moodle_url('/mod/customcert/view.php', ['id' => $cm->id, 'downloadown' => 1]))->out(false);
+} else if ($imageready) {
+    $downloadurl = certificate_image::get_url($issue->code, true)->out(false);
+}
+
+$summary = file_rewrite_pluginfile_urls(
+    (string)$course->summary,
+    'pluginfile.php',
+    $coursecontext->id,
+    'course',
+    'summary',
+    null
+);
 
 echo $OUTPUT->header();
-echo $OUTPUT->render_from_template('local_certimagegen/certificate', $templatecontext);
+echo $OUTPUT->render_from_template('local_certimagegen/certificate', [
+    'heading' => $heading ?? '',
+    'headlines' => $headlines,
+    'cardlines' => $cardlines,
+    'colorcode' => (string)get_config('local_certimagegen', 'defaultcertcolorborder'),
+    'imageready' => $imageready,
+    'cert_image_url' => certificate_image::get_url($issue->code)->out(false),
+    'course_image_url' => course_info::image_url($course),
+    'course_name' => course_info::label($course, (int)$cm->section),
+    'course_summary' => format_text($summary, $course->summaryformat, ['context' => $coursecontext]),
+    'downloadurl' => $downloadurl,
+]);
 echo $OUTPUT->footer();
-
-
-?>

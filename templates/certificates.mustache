@@ -15,10 +15,23 @@
     along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 }}
 
-{{! local_certimagegen/templates/certificates.mustache }}
+{{!
+    @template local_certimagegen/certificates
+
+    Certificates and badges of the current user.
+
+    Example context (json):
+    {
+        "wwwroot": "https://example.com",
+        "share_message": "Check this out:",
+        "issuedcerts": [],
+        "lockedcerts": [],
+        "hasbadges": false
+    }
+}}
 
 <div id="certificate_list" data-component="local_certimagegen">
-  <h2>{{my_certificate}}</h2>
+  <h2>{{#str}}my_certificate, local_certimagegen{{/str}}</h2>
 
   <input type="hidden" id="attachmsg" value="{{share_message}}">
 
@@ -31,20 +44,20 @@
           
           <div class="certimg" style="position:relative">
               <div class="cert-loader"></div>
-              <img src="{{preview_image}}"
+              <img {{#preview_image}}src="{{preview_image}}"{{/preview_image}}
                 data-issued-src="{{issued_image}}"
-                alt="{{certificate_img}}"
-                id="shareimg{{cmid}}"
+                alt="{{#str}}certificate_img, local_certimagegen{{/str}}"
+                id="shareimg{{issueid}}"
                 class="cert-image">
           </div>
 
-          <div class="course-id btn" data-courseid="{{courseid}}">{{course_label}}</div>
-          <div class="course-title">{{cert_title}}</div>
+          <div class="course-id btn" data-courseid="{{courseid}}">{{{course_label}}}</div>
+          <div class="course-title">{{{cert_title}}}</div>
 
           <div class="bottombtn">
-            <a href="{{download_url}}" download="certificate.png" class="btn btn-download">{{download}}</a>
+            <a href="{{download_url}}" class="btn btn-download">{{#str}}download, local_certimagegen{{/str}}</a>
             <input type="hidden" class="shareURL" value="{{share_url}}">
-            <button class="openShare btn btn-share">{{share}}</button>
+            <button type="button" class="openShare btn btn-share">{{#str}}share, local_certimagegen{{/str}}</button>
           </div>
         </div>
       </div>
@@ -62,19 +75,19 @@
         <div class="certificate-card" data-cmid="{{cmid}}" data-courseid="{{courseid}}">
           <div class="certimg">
             <div class="locked-preview" id="imgdata{{cmid}}" style="height:240px;">
-              <img src="{{preview_img_url}}" class="lock" alt="Locked Certificate">
+              {{#preview_img_url}}<img src="{{preview_img_url}}" class="lock" alt="">{{/preview_img_url}}
               <div class="lock-overlay">
-                <img src="{{wwwroot}}/local/certimagegen/assets/lock.png" alt="Locked" class="lock-icon">
+                <img src="{{wwwroot}}/local/certimagegen/assets/lock.png" alt="{{#str}}lockedcertificate, local_certimagegen{{/str}}" class="lock-icon">
               </div>
             </div>
           </div>
 
-          <div class="course-id btn" data-courseid="{{courseid}}">{{course_label}}</div>
-          <div class="course-title">{{module_name}}</div>
+          <div class="course-id btn" data-courseid="{{courseid}}">{{{course_label}}}</div>
+          <div class="course-title">{{{module_name}}}</div>
 
           <div class="d-flex justify-content-between align-items-center">
-            <a href="{{download_url}}" class="btn btn-download download-locked" data-cmid="{{cmid}}">{{download}}</a>
-            <span class="text-muted">{{needtodownload_beforeshare}}</span>
+            <a href="{{download_url}}" class="btn btn-download download-locked" data-cmid="{{cmid}}">{{#str}}download, local_certimagegen{{/str}}</a>
+            <span class="text-muted">{{#str}}needtodownload_beforeshare, local_certimagegen{{/str}}</span>
           </div>
         </div>
       </div>
@@ -83,7 +96,7 @@
     {{^issuedcerts}}
         {{^lockedcerts}}
           <div class="col-12 text-center mt-5">
-            <p class="text-muted">{{nocertificate_moment}}</p>
+            <p class="text-muted">{{#str}}nocertificate_moment, local_certimagegen{{/str}}</p>
           </div>
         {{/lockedcerts}}
     {{/issuedcerts}}
@@ -98,12 +111,12 @@
 
   {{! ————————————————— Badges ————————————————— }}
   {{#hasbadges}}
-    <h2 class="mb-3 mt-3 fw-bold headbadge">My Badges</h2>
+    <h2 class="mb-3 mt-3 fw-bold headbadge">{{#str}}my_badges, local_certimagegen{{/str}}</h2>
 
     <div class="row bdblock badge-section">
       <div class="d-flex justify-content-between align-items-center w-100">
         <div class="badge-count">
-          Number of badges earned: <span class="count">{{badge_count_padded}}</span>
+          {{#str}}badgecount, local_certimagegen{{/str}} <span class="count">{{badge_count_padded}}</span>
         </div>
       </div>
 
@@ -111,7 +124,7 @@
         {{#badges}}
           <div class="col-12 col-sm-6 col-md-3">
             <div class="badge-box">
-              <img src="{{image_url}}" alt="{{name}}" class="customfunbadge">
+              <img src="{{image_url}}" alt="{{{name}}}" class="customfunbadge">
             </div>
           </div>
         {{/badges}}
@@ -123,28 +136,28 @@
 {{! ————————————————— Share modal ————————————————— }}
 <div id="shareModal" class="modal" style="background:#8f8f8fb3;">
   <div class="modal-content">
-    <span class="close-btn" role="button" aria-label="Close">&times;</span>
-    <h2>{{share}}</h2>
+    <span class="close-btn" role="button" aria-label="{{#str}}closebuttontitle, core{{/str}}" tabindex="0">&times;</span>
+    <h2>{{#str}}share, local_certimagegen{{/str}}</h2>
 
     <div class="social-icons">
-      <a id="fbook" title="Facebook" target="_blank">
-        <img src="{{wwwroot}}/local/certimagegen/assets/fb.svg" alt="Facebook"><span style="color:#1877f2;">facebook</span>
+      <a id="fbook" title="Facebook" target="_blank" rel="noopener">
+        <img src="{{wwwroot}}/local/certimagegen/assets/fb.svg" alt="Facebook"><span style="color:#1877f2;">Facebook</span>
       </a>
-      <a id="linked" title="LinkedIn" target="_blank">
-        <img src="{{wwwroot}}/local/certimagegen/assets/linked.svg" alt="LinkedIn"><span style="color:#0077b5;">linkedIn</span>
+      <a id="linked" title="LinkedIn" target="_blank" rel="noopener">
+        <img src="{{wwwroot}}/local/certimagegen/assets/linked.svg" alt="LinkedIn"><span style="color:#0077b5;">LinkedIn</span>
       </a>
-      <a id="whatsapp" title="WhatsApp" target="_blank">
-        <img src="{{wwwroot}}/local/certimagegen/assets/wapp.svg" alt="WhatsApp"><span style="color:#50ca5e;">whatsapp</span>
+      <a id="whatsapp" title="WhatsApp" target="_blank" rel="noopener">
+        <img src="{{wwwroot}}/local/certimagegen/assets/wapp.svg" alt="WhatsApp"><span style="color:#50ca5e;">WhatsApp</span>
       </a>
-      <a id="twitterx" title="X" target="_blank">
+      <a id="twitterx" title="X" target="_blank" rel="noopener">
         <img src="{{wwwroot}}/local/certimagegen/assets/twittx.jpg" alt="X"><span style="color:black;font-weight:bold;">X</span>
       </a>
     </div>
 
-    <label for="shareLink">{{copylink}}</label>
+    <label for="shareLink">{{#str}}copylink, local_certimagegen{{/str}}</label>
     <div class="copy-section">
       <input type="text" id="shareLink" value="" readonly>
-      <button id="copyBtn">{{copy}}</button>
+      <button type="button" id="copyBtn">{{#str}}copy, local_certimagegen{{/str}}</button>
     </div>
   </div>
 </div>

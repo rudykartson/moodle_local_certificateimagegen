@@ -13,41 +13,39 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
 /**
+ * Shows the image of a certificate to its owner or to staff.
+ *
  * @package     local_certimagegen
  * @copyright   2026 Rudraksh Batra <batra.rudraksh@gmail.com>
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use local_certimagegen\local\certificate_image;
+
 require('../../config.php');
 
+// Never serve certificate images to anonymous visitors or auto-logged-in guests.
+require_login(null, false);
+
 $issueid = required_param('issueid', PARAM_INT);
+$issue = $DB->get_record('customcert_issues', ['id' => $issueid], '*', MUST_EXIST);
 
-$issues_cert = $DB->get_record('customcert_issues', ['id' => $issueid], '*', MUST_EXIST);
-
-$context   = context_system::instance();
-$component = 'local_certimagegen';
-$filearea  = 'content';
-$itemid    = 0;
-$filename  = 'certimage_' . $issues_cert->code . '.jpg';
-
-$fs = get_file_storage();
-
-/* 1. Serve image if exists */
-if ($file = $fs->get_file($context->id, $component, $filearea, $itemid, '/', $filename)) {
-    send_stored_file($file, 0, 0, true);
-    exit;
+// Only the certificate owner, or someone allowed to see the issue report, may continue.
+if ((int)$issue->userid !== (int)$USER->id) {
+    $cm = get_coursemodule_from_instance('customcert', $issue->customcertid, 0, false, MUST_EXIST);
+    $context = context_module::instance($cm->id);
+    if (!is_siteadmin() && !has_capability('mod/customcert:viewreport', $context)) {
+        http_response_code(403);
+        exit;
+    }
 }
 
-/* 2. Queue adhoc task */
-$task = new \local_certimagegen\task\generate_cert_image();
-$task->set_custom_data((object)[
-    'issueid' => $issueid,
-]);
-\core\task\manager::queue_adhoc_task($task);
+if ($file = certificate_image::get_file($issue->code)) {
+    send_stored_file($file, 0, 0, false);
+}
 
-/* 3. Serve placeholder */
-$placeholder = __DIR__ . '/pix/placeholder.jpg';
-header('Content-Type: image/jpeg');
-readfile($placeholder);
-exit;
+// Not ready yet: queue it once. The page keeps asking until the image loads.
+certificate_image::queue($issue->id);
+http_response_code(404);

@@ -58,6 +58,7 @@
       width: 65%;
       border-radius: 8px;
       height: 240px;
+      object-fit: contain;
     }
     /*#certificate_list .certificate-card img.lock{*/
     /*  opacity: 0.3;*/

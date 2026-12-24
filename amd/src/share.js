@@ -12,131 +12,148 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
 /**
- * @package     local_certimagegen
+ * Loads certificate images as they become ready, and handles sharing.
+ *
+ * @module      local_certimagegen/share
  * @copyright   2026 Rudraksh Batra <batra.rudraksh@gmail.com>
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+import {getString} from 'core/str';
+
+/** @var {Number} First wait between two attempts to load an image, in milliseconds. */
+const FIRST_DELAY = 3000;
+
+/** @var {Number} Longest wait between two attempts. */
+const MAX_DELAY = 30000;
+
+/** @var {Number} Attempts before the preview is kept, about ten minutes in total. */
+const MAX_ATTEMPTS = 24;
 
 const setHref = (id, url) => {
-    const el = document.getElementById(id);
-    if (el) el.setAttribute('href', url);
+    document.getElementById(id)?.setAttribute('href', url);
 };
 
 const toggleModal = (show) => {
     const modal = document.getElementById('shareModal');
-    if (modal) modal.style.display = show ? 'block' : 'none';
+    if (modal) {
+        modal.style.display = show ? 'block' : 'none';
+    }
 };
 
-const initShareButtons = () => {
-    document.querySelectorAll('.openShare').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            const urlInput = btn.closest('.bottombtn')?.querySelector('.shareURL');
-            const url = urlInput?.value || '';
-            const message = document.getElementById('attachmsg')?.value || 'Check this out:';
-            const certificateShareURL = await Str.get_string('certificateShareURL', 'local_certimagegen');
-            if (navigator.share) {
-                navigator.share({
-                    title: certificateShareURL,
-                    url,
-                }).catch(err => console.error('Share failed:', err));
+const openModal = (url) => {
+    const message = document.getElementById('attachmsg')?.value || '';
+    const encodedUrl = encodeURIComponent(url);
+    const encodedMessage = encodeURIComponent(message);
+
+    setHref('fbook', `https://www.facebook.com/sharer.php?u=${encodedUrl}`);
+    setHref('linked', `https://www.linkedin.com/sharing/share-offsite/?url=${encodedUrl}`);
+    setHref('whatsapp', `https://wa.me/?text=${encodedMessage}%20${encodedUrl}`);
+    setHref('twitterx', `https://twitter.com/share?text=${encodedMessage}&url=${encodedUrl}`);
+
+    const shareLink = document.getElementById('shareLink');
+    if (shareLink) {
+        shareLink.value = url;
+    }
+    toggleModal(true);
+};
+
+const initShareButtons = async() => {
+    // Loaded first: browsers only allow navigator.share() directly after a click.
+    const title = await getString('certificateShareURL', 'local_certimagegen');
+
+    document.querySelectorAll('.openShare').forEach((button) => {
+        button.addEventListener('click', () => {
+            const url = button.closest('.bottombtn')?.querySelector('.shareURL')?.value || '';
+            if (!navigator.share) {
+                openModal(url);
                 return;
             }
-
-            const encodedUrl = encodeURIComponent(url);
-
-            setHref('fbook', `https://www.facebook.com/sharer.php?u=${encodedUrl}`);
-            setHref('linked', `https://www.linkedin.com/sharing/share-offsite/?url=${encodedUrl}`);
-            setHref('whatsapp', `https://wa.me/?text=${encodeURIComponent(message)}%20${encodedUrl}`);
-            setHref('twitterx', `https://twitter.com/share?text=${encodeURIComponent(message)}&url=${encodedUrl}`);
-
-            const shareLink = document.getElementById('shareLink');
-            if (shareLink) shareLink.value = url;
-
-            toggleModal(true);
+            navigator.share({title, url}).catch((error) => {
+                // AbortError means that the user closed the dialog.
+                if (error.name !== 'AbortError') {
+                    openModal(url);
+                }
+            });
         });
     });
 };
 
-const initModalControls = () => {
-    document.querySelector('.close-btn')?.addEventListener('click', () => toggleModal(false));
-
-    document.getElementById('copyBtn')?.addEventListener('click', async () => {
-        const linkInput = document.getElementById('shareLink');
-        if (linkInput) {
-            try {
-                await navigator.clipboard.writeText(linkInput.value);
-            } catch (err) {
-                console.error('Copy failed:', err);
-            }
-        }
-    });
+const copyLink = async() => {
+    const input = document.getElementById('shareLink');
+    if (!input) {
+        return;
+    }
+    input.select();
+    try {
+        await navigator.clipboard.writeText(input.value);
+    } catch (error) {
+        // The clipboard is not available on sites without HTTPS.
+        document.execCommand('copy');
+    }
 };
 
-const initLockedDownloads = () => {
+const initModalControls = () => {
+    const close = document.querySelector('#shareModal .close-btn');
+    close?.addEventListener('click', () => toggleModal(false));
+    close?.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            toggleModal(false);
+        }
+    });
+    document.getElementById('copyBtn')?.addEventListener('click', copyLink);
+};
+
+const initLockedDownloads = async() => {
+    const message = await getString('generatingimage', 'local_certimagegen');
+
     document.querySelectorAll('.download-locked').forEach((link) => {
         link.addEventListener('click', () => {
-            const cmid = link.dataset.cmid;
-            const imgdata = document.getElementById(`imgdata${cmid}`);
+            const preview = document.getElementById(`imgdata${link.dataset.cmid}`);
+            if (!preview) {
+                return;
+            }
+            const loader = document.createElement('div');
+            loader.className = 'loader';
+            const text = document.createElement('span');
+            text.textContent = message;
+            preview.replaceChildren(loader, text);
 
-            if (!imgdata) return;
-            const generatingImage = await Str.get_string('generatingimage', 'local_certimagegen');
-            imgdata.innerHTML = `
-                <div class="certimg" style="height:240px;display:grid;justify-content:center;">
-                    <div class="loader"></div>
-                    <span>${generatingImage}</span>
-                </div>
-            `;
-
-            // Reload after delay to refresh generated image
+            // The download issues the certificate, so reload to show it as issued.
             setTimeout(() => window.location.reload(), 5000);
         });
     });
 };
 
-const initCertImages = () => {
-    document.querySelectorAll('.cert-image').forEach(img => {
-        const issuedSrc = img.dataset.issuedSrc;
-        if (!issuedSrc) return;
+const loadImage = (image, attempt = 1) => {
+    const loader = image.closest('.certimg')?.querySelector('.cert-loader');
+    const url = `${image.dataset.issuedSrc}&ts=${Date.now()}`;
+    const test = new Image();
 
-        const certimg = img.closest('.certimg');
-        if (!certimg) return;
-
-        const loader = certimg.querySelector('.cert-loader');
-        if (!loader) return;
-
-        const tryLoadIssued = () => {
-            const testImg = new Image();
-
-            testImg.onload = () => {
-                img.src = issuedSrc + '&ts=' + Date.now();
-                loader.style.display = 'none';
-                clearInterval(interval);
-            };
-
-            testImg.onerror = () => {
-                loader.style.display = 'flex';
-            };
-
-            testImg.src = issuedSrc + '&check=' + Date.now();
-        };
-
-        // Initial attempt
-        tryLoadIssued();
-
-        // Poll every 3 seconds until loaded
-        const interval = setInterval(tryLoadIssued, 3000);
-    });
+    test.onload = () => {
+        image.src = test.src;
+        loader?.remove();
+    };
+    test.onerror = () => {
+        if (attempt >= MAX_ATTEMPTS) {
+            loader?.remove();
+            return;
+        }
+        const delay = Math.min(FIRST_DELAY * attempt, MAX_DELAY);
+        setTimeout(() => loadImage(image, attempt + 1), delay);
+    };
+    test.src = url;
 };
 
 /**
- * Entry point called by Moodle
+ * Set up the certificates page.
  */
 export const init = () => {
-    console.log('share module loaded');
-    initCertImages();
-    initShareButtons();
+    document.querySelectorAll('.cert-image[data-issued-src]').forEach((image) => loadImage(image));
     initModalControls();
+    initShareButtons();
     initLockedDownloads();
 };

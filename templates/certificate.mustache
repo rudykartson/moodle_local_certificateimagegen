@@ -1,47 +1,74 @@
-<head>
-  <meta property="og:title" content="{{sharemessage}}" />
-  <meta property="og:image" content="{{cert_image_url}}" />
-  <meta property="og:url" content="{{currenturl}}" />
-  <meta property="og:type" content="certificate" />
-  <meta property="og:description" content="Certified Background Verification Professional (CBVP) certificate issued by BGV Academy, recognizing completion of professional training in global background screening—one of its kind certification in India" />
-  <meta property="og:logo" content="{{logourl}}" />
-</head>
+{{!
+    This file is part of Moodle - http://moodle.org/
 
-<body>
-  <div class="container py-5" id="sharecertpage" style="background-color: #f5f7fb; border-radius: 10px;">
-    <h2 class="section-title text-primary">{{{customtextlineshead.0}}}</h2>
-    {{#customtextlines}}
-      {{^@first}}
-        <div class="section-title-desc">{{{.}}}</div>
-      {{/@first}}
-    {{/customtextlines}}
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
 
-    <div class="row g-4">
-      <!-- Certificate Card -->
-      <div class="col-md-7">
-        <div class="certificate-card p-3" style="border: solid 10px {{colorcode}}">
-          <img src="{{cert_image_url}}" alt="{{certificate_img}}" class="certificate-img">
-        </div>
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_certimagegen/certificate
+
+    Public page of a shared certificate.
+
+    Example context (json):
+    {
+        "heading": "Certificate of Completion",
+        "headlines": ["Presented to Ana Silva"],
+        "cardlines": ["Twelve hours of training"],
+        "colorcode": "#ffbb00",
+        "imageready": true,
+        "cert_image_url": "https://example.com/certificate.jpg",
+        "course_image_url": "https://example.com/course.jpg",
+        "course_name": "Safety basics",
+        "course_summary": "<p>About this course</p>",
+        "downloadurl": "https://example.com/download"
+    }
+}}
+<div class="container py-5" id="sharecertpage" style="background-color: #f5f7fb; border-radius: 10px;">
+  <h2 class="section-title text-primary">{{{heading}}}</h2>
+  {{#headlines}}
+    <div class="section-title-desc">{{{.}}}</div>
+  {{/headlines}}
+
+  <div class="row g-4">
+    <div class="col-md-7">
+      <div class="certificate-card p-3" style="border: solid 10px {{colorcode}}">
+        {{#imageready}}
+          <img src="{{cert_image_url}}" alt="{{#str}}certificate_img, local_certimagegen{{/str}}" class="certificate-img">
+        {{/imageready}}
+        {{^imageready}}
+          <p class="text-center my-5">{{#str}}imagenotready, local_certimagegen{{/str}}</p>
+        {{/imageready}}
       </div>
+    </div>
 
-      <!-- Course Card -->
-      <div class="col-md-5">
-        <div class="course-card text-center">
-          <img src="{{course_image_url}}" alt="course" class="course-image">
-          <div class="cardhead">
-            <h5 class="course-title">{{course_name}}</h5>
-            <div>{{{course_summary}}}</div>
-          </div>
-          <ul class="text-start">
-            {{#customcardtextlines}}
-              {{^@first}}<li>{{{.}}}</li>{{/@first}}
-            {{/customcardtextlines}}
-          </ul>
-          <div class="d-flex justify-content-left align-items-left mt-3">
-            <a href="../../mod/customcert/view.php?id={{cmid}}&downloadown=1" download="certificate.png" class="btn btn-download">{{download}}</a>
-          </div>
+    <div class="col-md-5">
+      <div class="course-card text-center">
+        <img src="{{course_image_url}}" alt="" class="course-image">
+        <div class="cardhead">
+          <h5 class="course-title">{{{course_name}}}</h5>
+          <div>{{{course_summary}}}</div>
         </div>
+        <ul class="text-start">
+          {{#cardlines}}
+            <li>{{{.}}}</li>
+          {{/cardlines}}
+        </ul>
+        {{#downloadurl}}
+          <div class="d-flex mt-3">
+            <a href="{{downloadurl}}" class="btn btn-download">{{#str}}download, local_certimagegen{{/str}}</a>
+          </div>
+        {{/downloadurl}}
       </div>
     </div>
   </div>
-</body>
+</div>

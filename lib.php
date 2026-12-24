@@ -13,58 +13,54 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
 /**
+ * Library functions.
+ *
  * @package     local_certimagegen
  * @copyright   2026 Rudraksh Batra <batra.rudraksh@gmail.com>
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-defined('MOODLE_INTERNAL') || die();
+
+use local_certimagegen\local\certificate_image;
 
 /**
- * Pluginfile callback for local_certimagegen
+ * Serves the plugin files.
  *
- * @param stdClass $course Not used but required by signature.
- * @param stdClass $cm Not used but required by signature.
- * @param context $context The context from the URL.
- * @param string $filearea The file area from the URL.
- * @param array $args Remaining arguments (itemid, path, filename).
- * @param bool $forcedownload Whether to force download.
- * @param array $options Additional options.
- * @return bool false if file not found or not allowed, nothing if success (send_stored_file handles it).
+ * Certificate images are public on purpose: the share link has to work for people without an account.
+ * They can only be reached with the random certificate code, and only while the certificate exists.
+ *
+ * @param stdClass $course
+ * @param stdClass $cm
+ * @param context $context
+ * @param string $filearea
+ * @param array $args Item id, path and file name.
+ * @param bool $forcedownload
+ * @param array $options
+ * @return bool False if the file is not found. Does not return otherwise.
  */
 function local_certimagegen_pluginfile($course, $cm, $context, $filearea, $args, $forcedownload, array $options = []) {
-    if ($context->contextlevel !== CONTEXT_SYSTEM) {
+    global $DB;
+
+    if ($context->contextlevel != CONTEXT_SYSTEM || !in_array($filearea, ['content', 'defaultcertimage'], true)) {
         return false;
     }
 
-    if ($filearea !== 'content' && $filearea !== 'defaultcertimage') {
-        return false;
-    }
-
-    $itemid = array_shift($args);
-    $filename = array_pop($args);
+    $itemid = (int)array_shift($args);
+    $filename = (string)array_pop($args);
     $filepath = $args ? '/' . implode('/', $args) . '/' : '/';
 
-    $fs = get_file_storage();
-    $file = $fs->get_file($context->id, 'local_certimagegen', $filearea, $itemid, $filepath, $filename);
+    if ($filearea === certificate_image::FILEAREA) {
+        $code = certificate_image::code_from_filename($filename);
+        if ($code === null || !$DB->record_exists('customcert_issues', ['code' => $code])) {
+            return false;
+        }
+    }
 
+    $file = get_file_storage()->get_file($context->id, 'local_certimagegen', $filearea, $itemid, $filepath, $filename);
     if (!$file || $file->is_directory()) {
         return false;
     }
 
-    // Serve the file
     send_stored_file($file, 0, 0, $forcedownload, $options);
 }
-
-function xmldb_local_certimagegen_pre_install() {
-    $pdftoppmPath = trim(shell_exec('command -v pdftoppm 2>/dev/null'));
-    if (empty($pdftoppmPath)) {
-        throw new \moodle_exception(
-            'pdftoppm_missing', // language string identifier
-            'local_certimagegen', // plugin name
-            '', // optional link
-            'Please install pdftoppm before installing this plugin.'
-        );
-    }
-}
-

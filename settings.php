@@ -15,131 +15,109 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Add page to admin menu.
+ * Admin settings.
  *
- * @package    local_certimagegen
- * @copyright  2026 Rudraksh Batra <batra.rudraksh@gmail.com>
- * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @package     local_certimagegen
+ * @copyright   2026 Rudraksh Batra <batra.rudraksh@gmail.com>
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-defined('MOODLE_INTERNAL') || die;
+defined('MOODLE_INTERNAL') || die();
 
 if ($hassiteconfig) {
+    $settings = new admin_settingpage('local_certimagegen', new lang_string('pluginname', 'local_certimagegen'));
 
-    
-    $pluginname = get_string('pluginname', 'local_certimagegen'); 
-
-    $settings = new admin_settingpage('local_qbsettings', $pluginname);
-
-    $settings->add(new admin_setting_heading('local_certimagegen_mainheading', '', get_string('pageheading', 'local_certimagegen')));
-
-    $customcertpath = $CFG->dirroot . '/mod/customcert';
-
-
-    if (!is_dir($customcertpath)) {
+    if ($ADMIN->fulltree) {
         $settings->add(new admin_setting_heading(
-            'local_certimagegen/customcertwarning',
-            get_string('customcert_required', 'local_certimagegen'),
-            html_writer::tag('div', get_string('customcert_missing', 'local_certimagegen'), ['class' => 'alert alert-danger'])
-        ));
-    }
-
-    $settings->add(new admin_setting_heading(
-        'local_certimagegen/pdftoppmwarning',
-        get_string('pdftoppm_required', 'local_certimagegen'),
-        html_writer::tag('div', get_string('pdftoppm_missing', 'local_certimagegen'), ['class' => 'alert alert-danger'])
-    ));
-
-
-    // Display instruction to include header script
-    $certurl = new moodle_url('/local/certimagegen/certificates.php');
-    $settings->add(new admin_setting_heading(
-        'local_certimagegen/headerinfo',
-        get_string('header_instructions_title', 'local_certimagegen'),
-        html_writer::tag('div', get_string('header_instructions', 'local_certimagegen', $certurl->out(false)), ['class' => 'bg-warning'])
-    ));
-
-    // Upload default certificate image
-    $settings->add(new admin_setting_configstoredfile(
-        'local_certimagegen/defaultcertimage',
-        get_string('default_cert_image', 'local_certimagegen'),
-        get_string('default_cert_image_desc', 'local_certimagegen'),
-        'defaultcertimage'
-    )); 
-    $fs = get_file_storage();
-    $context = context_system::instance();
-    $files = $fs->get_area_files($context->id, 'local_certimagegen', 'defaultcertimage', 0, 'itemid, filepath, filename', false);
-    if (empty($files)) {
-        $settings->add(new admin_setting_heading(
-            'local_certimagegen/requirednotice',
+            'local_certimagegen/mainheading',
             '',
-            html_writer::div('<strong style="color: red;">' . get_string('default_cert_image_missing', 'local_certimagegen') . '</strong>')
+            new lang_string('pageheading', 'local_certimagegen')
+        ));
+
+        if (\local_certimagegen\local\certificate_image::pdftoppm_path() === null) {
+            $settings->add(new admin_setting_heading(
+                'local_certimagegen/pdftoppmwarning',
+                new lang_string('pdftoppm_required', 'local_certimagegen'),
+                html_writer::div(get_string('pdftoppm_missing', 'local_certimagegen'), 'alert alert-danger')
+            ));
+        }
+
+        $settings->add(new admin_setting_heading(
+            'local_certimagegen/headerinfo',
+            new lang_string('header_instructions_title', 'local_certimagegen'),
+            html_writer::div(get_string(
+                'header_instructions',
+                'local_certimagegen',
+                (new moodle_url('/local/certimagegen/certificates.php'))->out(false)
+            ), 'alert alert-info')
+        ));
+
+        $settings->add(new admin_setting_configstoredfile(
+            'local_certimagegen/defaultcertimage',
+            new lang_string('default_cert_image', 'local_certimagegen'),
+            new lang_string('default_cert_image_desc', 'local_certimagegen'),
+            'defaultcertimage',
+            0,
+            ['maxfiles' => 1, 'accepted_types' => ['web_image']]
+        ));
+
+        $settings->add(new admin_setting_configtext(
+            'local_certimagegen/shareurlmessage',
+            new lang_string('messagelabel', 'local_certimagegen'),
+            new lang_string('messagedesc', 'local_certimagegen'),
+            'Check this out:'
+        ));
+
+        $settings->add(new admin_setting_configtextarea(
+            'local_certimagegen/sharedescription',
+            new lang_string('sharedescription', 'local_certimagegen'),
+            new lang_string('sharedescription_desc', 'local_certimagegen'),
+            '',
+            PARAM_TEXT
+        ));
+
+        $settings->add(new admin_setting_confightmleditor(
+            'local_certimagegen/customtextheadcontent',
+            new lang_string('customtextlabel', 'local_certimagegen'),
+            new lang_string('customtextdesc', 'local_certimagegen'),
+            "Masterclass Certificate of Completion - {username},\n" .
+            'This certificate is proudly presented to {username} in recognition of their successful completion ' .
+            'of the {activityname} activity as part of the {coursename} course.'
+        ));
+
+        $settings->add(new admin_setting_confightmleditor(
+            'local_certimagegen/customtextbodycontent',
+            new lang_string('customtextcardlabel', 'local_certimagegen'),
+            new lang_string('customtextcarddesc', 'local_certimagegen'),
+            ''
+        ));
+
+        // Only the courses picked on the separate page are listed, because a site can have thousands.
+        $savedcourses = \local_certimagegen\local\course_info::section_name_courses();
+        $choices = [];
+        if ($savedcourses) {
+            foreach ($DB->get_records_list('course', 'id', $savedcourses, 'fullname ASC', 'id, fullname') as $course) {
+                $choices[$course->id] = format_string($course->fullname);
+            }
+        }
+        $settings->add(new admin_setting_configmultiselect(
+            'local_certimagegen/allowSectionCertificates',
+            new lang_string('sectionCertificates', 'local_certimagegen'),
+            html_writer::link(
+                new moodle_url('/local/certimagegen/select_course.php'),
+                get_string('selectcourseslink', 'local_certimagegen')
+            ) . html_writer::empty_tag('br') . get_string('sectionCertificates_desc', 'local_certimagegen'),
+            [],
+            $choices ?: ['0' => get_string('notselected', 'local_certimagegen')]
+        ));
+
+        $settings->add(new admin_setting_configcolourpicker(
+            'local_certimagegen/defaultcertcolorborder',
+            new lang_string('default_sharecert_color', 'local_certimagegen'),
+            new lang_string('default_sharecert_color_desc', 'local_certimagegen'),
+            '#ffbb00'
         ));
     }
-
-    $label = get_string('messagelabel', 'local_certimagegen');
-    $desc = get_string('messagedesc', 'local_certimagegen');
-    $settings->add(new admin_setting_configtext('local_certimagegen/shareurlmessage', $label, $desc, 'Check this out:'));
-
-    // $settings->add(new admin_setting_configeditor(
-    $settings->add(new admin_setting_confightmleditor(
-        'local_certimagegen/customtextheadcontent', 
-        get_string('customtextlabel', 'local_certimagegen'),
-        get_string('customtextdesc', 'local_certimagegen'),
-        'Masterclass Certificate of Completion - {username},
-This certificate is proudly presented to {username} in recognition of their successful completion of the {activityname} activity as part of the {coursename} course.'
-    ));
-
-     $settings->add(new admin_setting_confightmleditor(
-        'local_certimagegen/customtextbodycontent',
-        get_string('customtextcardlabel', 'local_certimagegen'),
-        get_string('customtextcarddesc', 'local_certimagegen'),
-        'Enter a custom heading, or include placeholders like {coursename} or {activityname} for dynamic content.
-Lorem ipsum dolor sit amet, consectetur adipiscing elit.
-Lorem ipsum dolor sit amet, consectetur adipiscing elit.
-Lorem ipsum dolor sit amet, consectetur adipiscing elit.
-Lorem ipsum dolor sit amet, consectetur adipiscing elit.'
-    ));
-
-    // Get saved courses from config
-    $savedcourses = get_config('local_certimagegen', 'allowSectionCertificates');
-    if (!empty($savedcourses)) {
-        $savedcourses = explode(',', $savedcourses); // convert CSV to array
-    } else {
-        $savedcourses = [];
-    }
-
-    // Only get the courses that are selected
-    if (empty($savedcourses)) {    $choices1 = ['0' => get_string('notselected', 'local_certimagegen')];
-    } else {
-        list($sql, $params) = $DB->get_in_or_equal($savedcourses);
-        $selectedcourses = $DB->get_records_select('course', "id $sql", $params, 'fullname ASC');
-
-        $choices1 = [];
-        foreach ($selectedcourses as $course) {
-            $choices1[$course->id] = $course->fullname;
-        }
-    }
-
-    // Add multiselect with only selected courses
-    $settings->add(new admin_setting_configmultiselect(
-        'local_certimagegen/allowSectionCertificates',
-        get_string('sectionCertificates', 'local_certimagegen'),
-        '<small><a href="/local/certimagegen/select_course.php">' . get_string('selectcourseslink', 'local_certimagegen') . '</a></small><br>'.
-        get_string('sectionCertificates_desc', 'local_certimagegen'), // show link text
-        $savedcourses,  // pre-selected courses
-        $choices1
-    ));
- 
-
-    $settings->add(new admin_setting_configcolourpicker(
-        'local_certimagegen/defaultcertcolorborder',
-        get_string('default_sharecert_color', 'local_certimagegen'),
-        get_string('default_sharecert_color_desc', 'local_certimagegen'),
-        '#fb0' // default color (white)
-    ));
-
 
     $ADMIN->add('localplugins', $settings);
-
 }

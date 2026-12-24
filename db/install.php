@@ -13,16 +13,21 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
 /**
+ * Runs when the plugin is installed.
+ *
  * @package     local_certimagegen
  * @copyright   2026 Rudraksh Batra <batra.rudraksh@gmail.com>
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-defined('MOODLE_INTERNAL') || die();
-
+/**
+ * Create images for certificates that were issued before the plugin was installed.
+ *
+ * @return bool
+ */
 function xmldb_local_certimagegen_install() {
-    if (!extension_loaded('imagick')) {
-        debugging('❗ The Imagick PHP extension is not installed. Certificate image generation will not work.', DEBUG_DEVELOPER);
-    }
+    \local_certimagegen\task\queue_all_images::queue_from();
+    return true;
 }

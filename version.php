@@ -21,12 +21,12 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_certimagegen';
-$plugin->version   = 2026012805;
-$plugin->requires  = 2022041900;
+$plugin->version   = 2026122301;
+$plugin->requires  = 2025041400;
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '1.0.0';
+$plugin->release   = '1.1.0';
 
 // Declare dependency on mod_customcert plugin
 $plugin->dependencies = [
-    'mod_customcert' => 2025041403 // Replace with actual version of mod_customcert if needed
+    'mod_customcert' => 2025041403
 ];
